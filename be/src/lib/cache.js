@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { Redis } from "@upstash/redis";
 
-const CACHE_TTL_SECONDS = 60;
+const CACHE_TTL_SECONDS = 60 * 60 * 24;
 const CACHE_KEY_PREFIX = "propersol3";
 
 let redis;
