@@ -47,7 +47,9 @@ UPSTASH_REDIS_REST_URL=https://<your-database>.upstash.io
 UPSTASH_REDIS_REST_TOKEN=<your-token>
 ```
 
-Cache của các endpoint danh sách album, bài hát và bài hát yêu thích có TTL 24 giờ. Các truy vấn có tham số phân trang/tìm kiếm dùng cache key riêng. Khi album, bài hát hoặc danh sách yêu thích được thay đổi, phiên bản cache liên quan được tăng để request tiếp theo đọc MongoDB và ghi cache mới. Nếu chưa cấu hình hai biến Upstash, backend cảnh báo và tiếp tục truy vấn MongoDB mà không cache.
+Cache của các endpoint danh sách album, bài hát và bài hát yêu thích có TTL mặc định 24 giờ; có thể cấu hình TTL riêng bằng option `ttlSeconds` của `getOrSetCache`. Các truy vấn có tham số phân trang/tìm kiếm dùng cache key riêng. Khi album, bài hát hoặc danh sách yêu thích được thay đổi, phiên bản cache liên quan được tăng để request tiếp theo đọc MongoDB và ghi cache mới. Nếu chưa cấu hình hai biến Upstash, backend cảnh báo và tiếp tục truy vấn MongoDB mà không cache. Có thể đặt `CACHE_DEBUG=true` để ghi log hit/miss; mặc định không log mỗi lần truy cập.
+
+Cache-miss được gộp trong phạm vi một tiến trình Node.js. Nếu chạy nhiều backend instance/serverless, mỗi instance vẫn có thể cùng lúc tải một key miss; cache vẫn nhất quán qua Redis version keys, nhưng không có distributed lock.
 
 ---
 
