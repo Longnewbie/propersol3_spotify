@@ -25,6 +25,7 @@ Tài liệu kỹ thuật phân tích kiến trúc, cấu trúc thư mục, chứ
 
 ### Backend (Server-side)
 - **Node.js & Express.js**: Runtime và Web Framework chính để xây dựng các API Endpoints và xử lý nghiệp vụ.
+- **Upstash Redis**: Cache kết quả các API danh sách album, bài hát và bài hát yêu thích trong 24 giờ; cache liên quan được làm mới sau khi dữ liệu nhạc/yêu thích thay đổi.
 - **Socket.io**: WebSockets Server quản lý kết nối thời gian thực, đồng bộ trạng thái online và chuyển phát tin nhắn chat.
 - **Mongoose**: Object Data Modeling (ODM) để thao tác dễ dàng với cơ sở dữ liệu MongoDB.
 - **Cloudinary**: Dịch vụ lưu trữ đám mây (Cloud Storage) để lưu file âm thanh (.mp3) và hình ảnh bìa (thumbnail).
@@ -34,6 +35,19 @@ Tài liệu kỹ thuật phân tích kiến trúc, cấu trúc thư mục, chứ
 
 ### Database
 - **MongoDB**: Cơ sở dữ liệu NoSQL, phù hợp với kiến trúc linh hoạt của ứng dụng (lưu User, Song, Album, Message).
+
+---
+
+## Upstash Redis cache
+
+Backend dùng Upstash Redis REST API. Thêm hai biến sau vào file `.env` mà backend nạp:
+
+```env
+UPSTASH_REDIS_REST_URL=https://<your-database>.upstash.io
+UPSTASH_REDIS_REST_TOKEN=<your-token>
+```
+
+Cache của các endpoint danh sách album, bài hát và bài hát yêu thích có TTL 24 giờ. Các truy vấn có tham số phân trang/tìm kiếm dùng cache key riêng. Khi album, bài hát hoặc danh sách yêu thích được thay đổi, phiên bản cache liên quan được tăng để request tiếp theo đọc MongoDB và ghi cache mới. Nếu chưa cấu hình hai biến Upstash, backend cảnh báo và tiếp tục truy vấn MongoDB mà không cache.
 
 ---
 

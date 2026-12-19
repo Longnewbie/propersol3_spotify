@@ -1,5 +1,6 @@
 import { User } from "../models/user.model.js";
 import { Message } from "../models/message.model.js";
+import { getOrSetCache, invalidateCache } from "../lib/cache.js";
 
 export const getAllUsers = async (req, res, next) => {
   try {
@@ -44,16 +45,22 @@ export const getFavorites = async (req, res, next) => {
 
 export const getFavoriteSongs = async (req, res, next) => {
   try {
-    const user = await User.findOne({ clerkId: req.auth.userId }).populate(
-      "favorites"
+    const clerkId = req.auth.userId;
+    const favoriteSongs = await getOrSetCache(
+      "favorite-songs",
+      { clerkId },
+      async () => {
+        const user = await User.findOne({ clerkId }).populate("favorites");
+        return user ? user.favorites : null;
+      }
     );
 
-    if (!user) {
+    if (!favoriteSongs) {
       return res.status(404).json({ message: "User not found" });
     }
 
     // user.favorites bây giờ sẽ là một mảng [Song, Song, ...]
-    res.status(200).json(user.favorites);
+    res.status(200).json(favoriteSongs);
   } catch (error) {
     next(error);
   }
@@ -77,6 +84,7 @@ export const toggleFavorite = async (req, res, next) => {
     }
 
     await user.save();
+    await invalidateCache("favorite-songs");
     res.status(200).json(user.favorites);
   } catch (error) {
     next(error);

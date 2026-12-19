@@ -33,7 +33,7 @@ const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       (error) => {
         console.error("Axios error:", error);
         return Promise.reject(error);
-      }
+      },
     );
 
     return () => {

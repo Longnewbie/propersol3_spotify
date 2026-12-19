@@ -1,6 +1,7 @@
 import { Song } from "../models/song.model.js";
 import { Album } from "../models/album.model.js";
 import { uploadToCloudinary, deleteFromCloudinary } from "../helper/helper.js";
+import { getOrSetCache, invalidateMusicCaches } from "../lib/cache.js";
 
 export const createSong = async (req, res, next) => {
   try {
@@ -25,6 +26,7 @@ export const createSong = async (req, res, next) => {
     });
 
     await song.save();
+    await invalidateMusicCaches();
     return res.status(201).json(song);
   } catch (error) {
     console.log("Error in createSong ", error);
@@ -55,6 +57,7 @@ export const deleteSong = async (req, res, next) => {
     }
 
     await Song.findByIdAndDelete(id);
+    await invalidateMusicCaches();
     res.status(200).json({ message: "Song deleted successfully" });
   } catch (error) {
     console.log("Error in deleteSong ", error);
@@ -67,7 +70,7 @@ export const getAllAlbumsForAdmin = async (req, res, next) => {
     // 1. Get page, limit, and query from query parameters
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
-    const query = req.query.q || "";
+    const query = (req.query.q || "").toString();
 
     // 2. Calculate skip value
     const skip = (page - 1) * limit;
@@ -82,31 +85,30 @@ export const getAllAlbumsForAdmin = async (req, res, next) => {
       filter = { $or: [{ title: regex }, { artist: regex }] };
     }
 
-    // 4. Fetch paginated albums and total count concurrently
-    const albumsPromise = Album.find(filter)
-      .sort({ createdAt: -1 }) // Sort by creation date (newest first)
-      .skip(skip)
-      .limit(limit);
-    // We usually don't need song details for the album list view
-    // .populate('songs'); // Remove or comment out populate if not needed here
+    const result = await getOrSetCache(
+      "admin-albums",
+      { page, limit, query },
+      async () => {
+        const albumsPromise = Album.find(filter)
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit);
+        const countPromise = Album.countDocuments(filter);
+        const [albums, totalAlbums] = await Promise.all([
+          albumsPromise,
+          countPromise,
+        ]);
 
-    const countPromise = Album.countDocuments(filter);
+        return {
+          albums,
+          currentPage: page,
+          totalPages: Math.ceil(totalAlbums / limit),
+          totalAlbums,
+        };
+      }
+    );
 
-    const [albums, totalAlbums] = await Promise.all([
-      albumsPromise,
-      countPromise,
-    ]);
-
-    // 5. Calculate total pages
-    const totalPages = Math.ceil(totalAlbums / limit);
-
-    // 6. Send paginated response
-    res.status(200).json({
-      albums,
-      currentPage: page,
-      totalPages,
-      totalAlbums,
-    });
+    res.status(200).json(result);
   } catch (error) {
     console.error("Error in getAllAlbums:", error);
     next(error);
@@ -128,6 +130,7 @@ export const createAlbum = async (req, res, next) => {
     });
 
     await album.save();
+    await invalidateMusicCaches();
 
     return res.status(201).json(album);
   } catch (error) {
@@ -165,6 +168,7 @@ export const updateSong = async (req, res, next) => {
       });
     }
 
+    await invalidateMusicCaches();
     res.status(200).json(updatedSong);
   } catch (error) {
     next(error);
@@ -194,6 +198,7 @@ export const deleteAlbum = async (req, res, next) => {
 
     // Xoá album
     await Album.findByIdAndDelete(id);
+    await invalidateMusicCaches();
     res.status(200).json({ message: "Album deleted successfully" });
   } catch (error) {
     console.log("Error in deleteAlbum ", error);
@@ -217,6 +222,7 @@ export const addSongToAlbum = async (req, res, next) => {
     await Song.findByIdAndUpdate(songId, { $push: { albums: albumId } });
     await Album.findByIdAndUpdate(albumId, { $push: { songs: songId } });
 
+    await invalidateMusicCaches();
     res.status(200).json({ message: "Song added to album successfully" });
   } catch (error) {
     console.log("Error in addSongToAlbum ", error);
@@ -231,6 +237,7 @@ export const removeSongFromAlbum = async (req, res, next) => {
     await Song.findByIdAndUpdate(songId, { $pull: { albums: albumId } });
     await Album.findByIdAndUpdate(albumId, { $pull: { songs: songId } });
 
+    await invalidateMusicCaches();
     res.status(200).json({ message: "Song removed from album successfully" });
   } catch (error) {
     console.log("Error in removeSongFromAlbum ", error);

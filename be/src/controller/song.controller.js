@@ -1,4 +1,5 @@
 import { Song } from "../models/song.model.js";
+import { getOrSetCache } from "../lib/cache.js";
 
 // export const getAllSongs = async (req, res, next) => {
 //   try {
@@ -13,7 +14,7 @@ export const getAllSongs = async (req, res, next) => {
   try {
     const pageParam = req.query.page;
     const limitParam = req.query.limit;
-    const query = req.query.q || "";
+    const query = (req.query.q || "").toString();
 
     const shouldPaginate = pageParam && limitParam;
     let page = 1;
@@ -37,39 +38,40 @@ export const getAllSongs = async (req, res, next) => {
       filter = { $or: [{ title: regex }, { artist: regex }] };
     }
 
-    // Tạo query cơ bản
-    let songsQuery = Song.find(filter)
-      .select("_id title artist imageUrl duration lyrics createdAt")
-      .sort({ createdAt: -1 });
+    const result = await getOrSetCache(
+      "songs",
+      { page: shouldPaginate ? page : null, limit, query },
+      async () => {
+        let songsQuery = Song.find(filter)
+          .select("_id title artist imageUrl duration lyrics createdAt")
+          .sort({ createdAt: -1 });
 
-    // Áp dụng skip và limit NẾU cần phân trang
-    if (shouldPaginate) {
-      songsQuery = songsQuery.skip(skip).limit(limit);
-    }
+        if (shouldPaginate) {
+          songsQuery = songsQuery.skip(skip).limit(limit);
+        }
 
-    // Fetch songs (có thể có hoặc không có limit)
-    const songsPromise = songsQuery;
+        const countPromise = shouldPaginate
+          ? Song.countDocuments(filter)
+          : Promise.resolve(0);
+        const [songs, totalSongs] = await Promise.all([
+          songsQuery,
+          countPromise,
+        ]);
 
-    // Chỉ đếm nếu phân trang
-    const countPromise = shouldPaginate
-      ? Song.countDocuments(filter)
-      : Promise.resolve(0); // Resolve 0 nếu không đếm
+        if (!shouldPaginate) {
+          return songs;
+        }
 
-    const [songs, totalSongs] = await Promise.all([songsPromise, countPromise]);
+        return {
+          songs,
+          currentPage: page,
+          totalPages: Math.ceil(totalSongs / limit),
+          totalSongs,
+        };
+      }
+    );
 
-    // Trả về response dựa trên việc có phân trang hay không
-    if (shouldPaginate) {
-      const totalPages = Math.ceil(totalSongs / limit);
-      res.status(200).json({
-        songs,
-        currentPage: page,
-        totalPages,
-        totalSongs,
-      });
-    } else {
-      // Trả về toàn bộ danh sách nếu không phân trang
-      res.status(200).json(songs); // Chỉ trả về mảng songs
-    }
+    res.status(200).json(result);
   } catch (error) {
     console.error("Error in getAllSongs:", error);
     next(error);
@@ -78,21 +80,23 @@ export const getAllSongs = async (req, res, next) => {
 
 export const getFeaturedSongs = async (req, res, next) => {
   try {
-    const songs = await Song.aggregate([
-      {
-        $sample: { size: 9 },
-      },
-      {
-        $project: {
-          _id: 1,
-          title: 1,
-          artist: 1,
-          imageUrl: 1,
-          audioUrl: 1,
-          albums: 1,
+    const songs = await getOrSetCache("featured-songs", {}, () =>
+      Song.aggregate([
+        {
+          $sample: { size: 9 },
         },
-      },
-    ]);
+        {
+          $project: {
+            _id: 1,
+            title: 1,
+            artist: 1,
+            imageUrl: 1,
+            audioUrl: 1,
+            albums: 1,
+          },
+        },
+      ])
+    );
 
     res.status(200).json(songs);
   } catch (error) {
@@ -102,21 +106,23 @@ export const getFeaturedSongs = async (req, res, next) => {
 
 export const getMadeForYouSongs = async (req, res, next) => {
   try {
-    const songs = await Song.aggregate([
-      {
-        $sample: { size: 12 },
-      },
-      {
-        $project: {
-          _id: 1,
-          title: 1,
-          artist: 1,
-          imageUrl: 1,
-          audioUrl: 1,
-          albums: 1,
+    const songs = await getOrSetCache("made-for-you-songs", {}, () =>
+      Song.aggregate([
+        {
+          $sample: { size: 12 },
         },
-      },
-    ]);
+        {
+          $project: {
+            _id: 1,
+            title: 1,
+            artist: 1,
+            imageUrl: 1,
+            audioUrl: 1,
+            albums: 1,
+          },
+        },
+      ])
+    );
 
     res.status(200).json(songs);
   } catch (error) {
@@ -126,21 +132,23 @@ export const getMadeForYouSongs = async (req, res, next) => {
 
 export const getTrendingSongs = async (req, res, next) => {
   try {
-    const songs = await Song.aggregate([
-      {
-        $sample: { size: 12 },
-      },
-      {
-        $project: {
-          _id: 1,
-          title: 1,
-          artist: 1,
-          imageUrl: 1,
-          audioUrl: 1,
-          albums: 1,
+    const songs = await getOrSetCache("trending-songs", {}, () =>
+      Song.aggregate([
+        {
+          $sample: { size: 12 },
         },
-      },
-    ]);
+        {
+          $project: {
+            _id: 1,
+            title: 1,
+            artist: 1,
+            imageUrl: 1,
+            audioUrl: 1,
+            albums: 1,
+          },
+        },
+      ])
+    );
 
     res.status(200).json(songs);
   } catch (error) {

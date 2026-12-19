@@ -1,9 +1,10 @@
 import { Album } from "../models/album.model.js";
+import { getOrSetCache } from "../lib/cache.js";
 
 export const getAllAlbums = async (req, res, next) => {
   try {
-    const albums = await Album.find().select(
-      "_id title artist imageUrl releaseYear"
+    const albums = await getOrSetCache("albums", {}, () =>
+      Album.find().select("_id title artist imageUrl releaseYear")
     );
     res.status(200).json(albums);
   } catch (error) {
@@ -29,19 +30,21 @@ export const getAlbumById = async (req, res, next) => {
 
 export const getHottestAlbums = async (req, res, next) => {
   try {
-    const limit = 8;
+    const randomAlbums = await getOrSetCache("hottest-albums", {}, () => {
+      const limit = 8;
 
-    const randomAlbums = await Album.aggregate([
-      { $sample: { size: limit } },
-      {
-        $project: {
-          _id: 1,
-          title: 1,
-          artist: 1,
-          imageUrl: 1,
+      return Album.aggregate([
+        { $sample: { size: limit } },
+        {
+          $project: {
+            _id: 1,
+            title: 1,
+            artist: 1,
+            imageUrl: 1,
+          },
         },
-      },
-    ]);
+      ]);
+    });
 
     res.status(200).json(randomAlbums);
   } catch (error) {
